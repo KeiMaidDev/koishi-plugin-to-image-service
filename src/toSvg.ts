@@ -1,4 +1,4 @@
-import { BeanHelper, Locks } from "koishi-plugin-rzgtboeyndxsklmq-commons";
+import { BeanHelper } from "koishi-plugin-rzgtboeyndxsklmq-commons";
 
 import type { ReactElement } from "react";
 import type Satori from "satori";
@@ -6,7 +6,7 @@ import type { SatoriOptions } from "satori";
 
 import { FontManagement } from "./fontManagement";
 import type { Config } from "./config";
-import { replaceCDN } from "./util";
+import { Locks, replaceCDN } from "./util";
 import { ResourceCache } from "./cache";
 
 export namespace SatoriRenderer {

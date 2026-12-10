@@ -1,9 +1,10 @@
 import { Awaitable } from "koishi";
-import { BeanHelper, Locks } from "koishi-plugin-rzgtboeyndxsklmq-commons";
+import { BeanHelper } from "koishi-plugin-rzgtboeyndxsklmq-commons";
 
 import { LRUCache } from "lru-cache";
 
 import { Config, ResourceCacheConfig } from "./config";
+import { Locks } from "./util";
 
 export class ResourceCache extends BeanHelper.BeanType<Config> {
   private small: LRUCache<string, ArrayBuffer>;

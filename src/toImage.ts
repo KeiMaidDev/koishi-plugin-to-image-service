@@ -1,7 +1,6 @@
 import {
   BeanHelper,
   Strings,
-  Locks,
   Objects,
 } from "koishi-plugin-rzgtboeyndxsklmq-commons";
 
@@ -21,7 +20,7 @@ import { JSDOM } from "jsdom";
 
 import type { Config } from "./config";
 import { FontManagement } from "./fontManagement";
-import { importPackage, installPackage, replaceCDN } from "./util";
+import { importPackage, installPackage, Locks, replaceCDN } from "./util";
 import { ResourceCache } from "./cache";
 
 export namespace SkiaCanvasRenderer {

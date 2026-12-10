@@ -2,6 +2,24 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { Context, HTTP } from "koishi";
+import * as Commons from "koishi-plugin-rzgtboeyndxsklmq-commons";
+
+const sharedCoalesceLock =
+  typeof (Commons as any).CoalesceLock === "function"
+    ? new (Commons as any).CoalesceLock()
+    : null;
+
+export const Locks = {
+  coalesce<T>(key: PropertyKey, fn: () => T | PromiseLike<T>): Promise<T> {
+    if ((Commons as any).Locks?.coalesce) {
+      return (Commons as any).Locks.coalesce(key, fn);
+    }
+    if (sharedCoalesceLock) {
+      return sharedCoalesceLock.run(key, fn);
+    }
+    return Promise.resolve().then(fn);
+  },
+};
 
 async function getPackageVersion(packageName: string) {
   const packageJson = JSON.parse(
