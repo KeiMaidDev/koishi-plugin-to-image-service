@@ -5,7 +5,7 @@ import {
 } from "koishi-plugin-rzgtboeyndxsklmq-commons";
 
 import type { ReactElement } from "react";
-import type TakumiType from "@takumi-rs/core";
+import type * as TakumiType from "@takumi-rs/core";
 import type { Node as TakumiNode } from "@takumi-rs/helpers";
 import { extractResourceUrls } from "@takumi-rs/helpers";
 import { extractEmojis } from "@takumi-rs/helpers/emoji";
