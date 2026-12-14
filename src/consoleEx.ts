@@ -63,9 +63,12 @@ export default class ConsoleEx extends BeanHelper.BeanType<Config> {
           ),
       );
 
-      this.fontManagement.eventEmitter.on("fontChange", () =>
-        ctx.console.broadcast("to-image-service-get-all-family-refresh", ""),
-      );
+      const onFontChange = () =>
+        ctx.console.broadcast("to-image-service-get-all-family-refresh", "");
+      this.fontManagement.eventEmitter.on("fontChange", onFontChange);
+      ctx.on("dispose", () => {
+        this.fontManagement.eventEmitter.off("fontChange", onFontChange);
+      });
 
       let prod = path.resolve(__dirname, "../dist");
       if (prod.includes("external") && !prod.includes("node_modules")) {

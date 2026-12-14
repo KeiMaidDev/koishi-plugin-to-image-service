@@ -108,7 +108,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, inject, watch, computed } from "vue";
+import { ref, inject, watch, computed, onUnmounted } from "vue";
 import { ComposerTranslation } from "vue-i18n";
 import { useClipboard, useDebounceFn } from "@vueuse/core";
 import { ElMessage } from "element-plus";
@@ -124,17 +124,22 @@ const t = (p: string, ...a: any[]) => _t.apply(_t, ["FontInfo." + p, a]);
 
 const families = ref<FontManagement.Family[]>();
 const noFont = computed(() => (families.value?.length || 0) === 0);
+let disposed = false;
 let needGetAllFamily = true;
 const getAllFamily = async () => {
-  if (!needGetAllFamily) {
+  if (disposed || !needGetAllFamily) {
     return;
   }
   needGetAllFamily = false;
   try {
     families.value = (await send("to-image-service-get-all-family")) || [];
-    await fontPreview();
+    if (!disposed) {
+      await fontPreview();
+    }
   } finally {
-    getAllFamily().then();
+    if (!disposed) {
+      getAllFamily().then();
+    }
   }
 };
 const previewMap =
@@ -159,10 +164,16 @@ getAllFamily();
 receive(
   "to-image-service-get-all-family-refresh",
   useDebounceFn(() => {
+    if (disposed) {
+      return;
+    }
     needGetAllFamily = true;
     getAllFamily();
   }, 500),
 );
+onUnmounted(() => {
+  disposed = true;
+});
 
 const { copy, copied, isSupported } = useClipboard({
   legacy: true,

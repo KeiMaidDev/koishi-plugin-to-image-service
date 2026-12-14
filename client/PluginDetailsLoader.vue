@@ -2,7 +2,7 @@
   <PluginDetails v-if="isOwn" />
 </template>
 <script setup lang="ts">
-import { ComputedRef, inject, ref, provide } from "vue";
+import { ComputedRef, computed, inject, provide } from "vue";
 import { useI18n } from "vue-i18n";
 import packageJson from "../package.json";
 import PluginDetails from "./PluginDetailsComponents/PluginDetails.vue";
@@ -14,8 +14,8 @@ import ruRu from "./locales/ru-RU.yml";
 import zhCn from "./locales/zh-CN.yml";
 import zhTw from "./locales/zh-TW.yml";
 
-const pluginName = inject<ComputedRef<string>>("plugin:name");
-const isOwn = ref(pluginName.value === packageJson.name);
+const pluginName = inject<ComputedRef<string>>("plugin:name", undefined);
+const isOwn = computed(() => pluginName?.value === packageJson.name);
 
 const { t } = useI18n({
   messages: {

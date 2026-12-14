@@ -5,6 +5,7 @@
     trigger="click"
     :popper-class="$style['popover-container']"
     :teleported="false"
+    @show="loadPoolInfo"
   >
     <template #reference>
       <el-button>{{ percentage }}</el-button>
@@ -140,12 +141,21 @@ const percentage = computed(() => {
 });
 
 loadPoolInfo();
+const onVisibilityChange = () => {
+  if (!document.hidden) {
+    loadPoolInfo();
+  }
+};
+document.addEventListener("visibilitychange", onVisibilityChange);
 const interval = setInterval(() => {
-  loadPoolInfo();
-}, 500);
+  if (!document.hidden) {
+    loadPoolInfo();
+  }
+}, 3000);
 
 onUnmounted(() => {
   clearInterval(interval);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
 });
 </script>
 
