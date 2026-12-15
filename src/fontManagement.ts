@@ -113,47 +113,134 @@ export class FontManagement extends BeanHelper.BeanType<Config> {
     };
   }
 
-  parseFont(fontFile: FontManagement.FontFile): FontManagement.Font {
-    const font = FontKit.create(fontFile.data);
-    if (font.type !== "TTF" && font.type !== "WOFF" && font.type !== "WOFF2") {
+  private validateFontBuffer(data: Buffer): string | null {
+    if (!Buffer.isBuffer(data) || data.length < 12) {
+      return "font file too short";
+    }
+    const sig = data.readUInt32BE(0);
+    if (sig === 0x774f4646 || sig === 0x774f4632) {
       return null;
     }
-    let ligatureCount = 0;
-    const lookupList = font["GSUB"]?.lookupList?.toArray() || [];
-    lookupList.forEach((lookup: any) => {
-      lookup?.subTables?.forEach((subtable: any) => {
-        if (subtable.coverage && subtable.ligatureSets) {
-          ligatureCount += subtable.ligatureSets
-            .toArray()
-            .reduce((acc: number, set: any) => acc + set.length, 0);
+    if (
+      sig !== 0x00010000 &&
+      sig !== 0x4f54544f &&
+      sig !== 0x74727565 &&
+      sig !== 0x74797031
+    ) {
+      return null;
+    }
+    const numTables = data.readUInt16BE(4);
+    if (numTables === 0 || numTables > 256 || 12 + numTables * 16 > data.length) {
+      return `invalid SFNT table count (${numTables})`;
+    }
+    for (let i = 0; i < numTables; i++) {
+      const pos = 12 + i * 16;
+      const tag = data.toString("ascii", pos, pos + 4);
+      const offset = data.readUInt32BE(pos + 8);
+      const length = data.readUInt32BE(pos + 12);
+      if (offset + length > data.length) {
+        return `SFNT table ${tag.trim()} truncated (${offset + length} > ${data.length})`;
+      }
+      if (tag === "GSUB" && length > 0) {
+        if (length < 10) {
+          return `GSUB table too short (${length})`;
         }
-      });
-    });
-    const family =
-      font.getName("preferredFamily", "") || font.getName("fontFamily", "");
-    return {
-      family,
-      name: font.fullName,
-      weight: (font["OS/2"]?.usWeightClass || 400) as any,
-      italic: font["OS/2"]?.fsSelection?.italic || font.italicAngle !== 0,
-      variable:
-        font.variationAxes && Object.keys(font.variationAxes).length > 0,
-      ...("COLR" in font
-        ? {
-            colrVer: (font["COLR"]?.["version"] as FontManagement.ColrVer) || 0,
+        const major = data.readUInt16BE(offset);
+        const minor = data.readUInt16BE(offset + 2);
+        if (major !== 1 || minor > 1) {
+          return `invalid GSUB version ${major}.${minor}`;
+        }
+        for (const rel of [
+          data.readUInt16BE(offset + 4),
+          data.readUInt16BE(offset + 6),
+          data.readUInt16BE(offset + 8),
+        ]) {
+          if (
+            rel > 0 &&
+            (rel + 2 > length ||
+              rel + 2 + data.readUInt16BE(offset + rel) * 2 > length)
+          ) {
+            return "corrupted GSUB header offset or count";
           }
-        : {}),
-      emoji:
-        family.toLowerCase().includes("emoji") ||
-        font.fullName.toLowerCase().includes("emoji"),
-      characterCount: font.characterSet.length,
-      ligatureCount,
-      filePath: fontFile.filePath,
-      format: fontFile.format,
-      data: fontFile.data,
-      dataSize: fontFile.data.length,
-      hash: crypto.createHash("sha256").update(fontFile.data).digest("hex"),
-    };
+        }
+      }
+      if (tag === "cmap" && length > 0) {
+        if (length < 4) {
+          return `cmap table too short (${length})`;
+        }
+        const numSubtables = data.readUInt16BE(offset + 2);
+        if (4 + numSubtables * 8 > length) {
+          return "corrupted cmap subtable directory";
+        }
+      }
+    }
+    return null;
+  }
+
+  parseFont(fontFile: FontManagement.FontFile): FontManagement.Font {
+    if (!fontFile?.data) {
+      return null;
+    }
+    const invalidReason = this.validateFontBuffer(fontFile.data);
+    if (invalidReason) {
+      this.ctx.logger.warn(
+        `skip corrupted font file ${fontFile.filePath}: ${invalidReason}`,
+      );
+      return null;
+    }
+    try {
+      const font = FontKit.create(fontFile.data);
+      if (font.type !== "TTF" && font.type !== "WOFF" && font.type !== "WOFF2") {
+        return null;
+      }
+      let ligatureCount = 0;
+      const lookupList = font["GSUB"]?.lookupList;
+      const lookupLen = lookupList?.length || 0;
+      for (let i = 0; i < lookupLen; i++) {
+        const lookup = lookupList.get(i);
+        if (lookup?.lookupType !== 4 && lookup?.lookupType !== 7) {
+          continue;
+        }
+        lookup?.subTables?.forEach((subtable: any) => {
+          const target = subtable?.extension || subtable;
+          if (target?.coverage && target?.ligatureSets) {
+            ligatureCount += target.ligatureSets
+              .toArray()
+              .reduce((acc: number, set: any) => acc + set.length, 0);
+          }
+        });
+      }
+      const family =
+        font.getName("preferredFamily", "") || font.getName("fontFamily", "");
+      return {
+        family,
+        name: font.fullName,
+        weight: (font["OS/2"]?.usWeightClass || 400) as any,
+        italic: font["OS/2"]?.fsSelection?.italic || font.italicAngle !== 0,
+        variable:
+          font.variationAxes && Object.keys(font.variationAxes).length > 0,
+        ...("COLR" in font
+          ? {
+              colrVer: (font["COLR"]?.["version"] as FontManagement.ColrVer) || 0,
+            }
+          : {}),
+        emoji:
+          family.toLowerCase().includes("emoji") ||
+          font.fullName.toLowerCase().includes("emoji"),
+        characterCount: font.characterSet.length,
+        ligatureCount,
+        filePath: fontFile.filePath,
+        format: fontFile.format,
+        data: fontFile.data,
+        dataSize: fontFile.data.length,
+        hash: crypto.createHash("sha256").update(fontFile.data).digest("hex"),
+      };
+    } catch (e) {
+      this.ctx.logger.warn(
+        `skip invalid font file ${fontFile.filePath}: ${e instanceof Error ? e.message : e}`,
+      );
+      return null;
+    }
   }
 
   fontSort(a: FontManagement.Font, b: FontManagement.Font) {
